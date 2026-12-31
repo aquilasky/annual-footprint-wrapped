@@ -6,6 +6,18 @@
 
 ---
 
+## 📸 效果预览（基于虚构示例数据生成）
+
+### 交互式年度报告网页
+![交互式年度报告预览](assets/demo-web.png)
+
+### 2× 超清竖版一图流海报
+<p align="center">
+  <img src="assets/demo-poster.png" alt="一图流海报预览" width="520" />
+</p>
+
+---
+
 ## 📦 环境要求
 - **Python 3.8+**（macOS 通常自带；Windows 可在微软商店或官网安装 Python 3）
 - **生成交互网页**：零第三方依赖，纯标准库直接运行

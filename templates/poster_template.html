@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<style>
+  :root {
+    --bg: #070b14; --card: rgba(17, 24, 39, 0.84); --border: rgba(148, 163, 184, 0.15);
+    --text: #f1f5f9; --muted: #94a3b8;
+    --cyan: #38bdf8; --emerald: #34d399; --amber: #fbbf24; --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1080px;
+    background: radial-gradient(900px 500px at 12% 0%, rgba(56,189,248,0.15), transparent 60%),
+                radial-gradient(800px 450px at 88% 8%, rgba(167,139,250,0.12), transparent 55%), var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .poster { width: 1080px; padding: 44px 40px 40px; display: flex; flex-direction: column; gap: 22px; }
+  .header-row { display: flex; align-items: flex-end; justify-content: space-between; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.32);
+    color: var(--cyan); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; margin-bottom: 12px;
+  }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+  h1 {
+    font-size: 56px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.08;
+    background: linear-gradient(135deg, #ffffff 0%, #bae6fd 58%, #a7f3d0 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .date-range { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; color: var(--muted); font-weight: 600; padding-bottom: 6px; }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px; }
+  .kpi-lbl { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .kpi-val { font-size: 31px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.15; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 5px; }
+
+  .map-card { position: relative; border-radius: 22px; overflow: hidden; border: 1px solid rgba(56,189,248,0.25); box-shadow: 0 20px 50px rgba(0,0,0,0.55); background: #141923; }
+  #map { width: 1000px; height: 800px; background: #141923; }
+  .leaflet-control-attribution, .leaflet-control-container { display: none !important; }
+  .leaflet-tile-pane { filter: brightness(0.76) contrast(1.12) saturate(0.85); }
+  .map-overlay-legend {
+    position: absolute; bottom: 16px; right: 16px; z-index: 900;
+    background: rgba(7, 11, 20, 0.84); border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 12px; padding: 9px 14px; display: flex; gap: 14px; align-items: center; font-size: 12px; color: #e2e8f0;
+  }
+  .leg-i { display: inline-flex; align-items: center; gap: 6px; }
+  .sw-line { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .sw-dash { width: 16px; height: 0; border-top: 2px dashed var(--cyan); display: inline-block; }
+  .sw-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  .city-tag {
+    background: rgba(7, 11, 20, 0.88); border: 1px solid rgba(255,255,255,0.26);
+    color: #f8fafc; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+  }
+  .city-tag span { color: var(--cyan); font-weight: 600; margin-left: 4px; font-size: 11px; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px 24px; }
+  .sec-title { font-size: 18px; font-weight: 800; color: #f8fafc; margin-bottom: 14px; }
+
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; font-size: 12px; color: #cbd5e1; }
+  .cal-grid { display: flex; gap: 8px; align-items: flex-start; }
+  .cal-wd { display: grid; grid-template-rows: repeat(7, 15px); gap: 3px; padding-top: 20px; font-size: 10px; color: var(--muted); }
+  .cal-months { display: grid; grid-template-columns: repeat(53, 15px); gap: 3px; margin-bottom: 5px; font-size: 11px; color: var(--muted); height: 15px; }
+  .cal-cells { display: grid; grid-template-columns: repeat(53, 15px); grid-template-rows: repeat(7, 15px); grid-auto-flow: column; gap: 3px; }
+  .cal-cell { width: 15px; height: 15px; border-radius: 3px; }
+
+  .two-col { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 18px; }
+  .city-bars { display: flex; flex-direction: column; gap: 9px; }
+  .c-row { display: grid; grid-template-columns: 88px 1fr 56px; align-items: center; gap: 10px; font-size: 13px; }
+  .c-name { font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-bg { height: 10px; background: rgba(148,163,184,0.14); border-radius: 999px; overflow: hidden; }
+  .c-fill { height: 100%; border-radius: 999px; }
+  .c-stat { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+
+  .mode-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 2px; margin: 14px 0 9px; }
+  .mode-meta { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; }
+
+  .ext-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ext-item { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .ext-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .ext-lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .ext-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; font-weight: 800; color: var(--cyan); }
+  .ext-place { font-size: 14.5px; font-weight: 700; color: #fff; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ext-date { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .chap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .chap { background: rgba(15, 23, 42, 0.68); border: 1px solid var(--border); border-top: 3px solid var(--cyan); border-radius: 12px; padding: 13px 15px; }
+  .chap-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .chap-title { font-size: 14px; font-weight: 800; color: #fff; }
+  .chap-time { font-size: 11px; font-weight: 700; color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .chap-route { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; }
+
+  .footer { display: flex; justify-content: space-between; align-items: center; padding-top: 6px; font-size: 12px; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<div class="poster" id="poster">
+  <header>
+    <div class="badge"><span class="dot"></span> <span id="p-badge">ANNUAL FOOTPRINT</span></div>
+    <div class="header-row">
+      <h1 id="p-title">年度足迹</h1>
+      <div class="date-range" id="p-dates"></div>
+    </div>
+  </header>
+
+  <div class="kpi-row" id="kpi-row"></div>
+
+  <div class="map-card">
+    <div id="map"></div>
+    <div class="map-overlay-legend">
+      <span class="leg-i"><span class="sw-line" style="background:var(--amber)"></span>地面轨迹</span>
+      <span class="leg-i"><span class="sw-dash"></span>航空</span>
+      <span class="leg-i"><span class="sw-dash" style="border-color:var(--emerald)"></span>高铁</span>
+      <span class="leg-i"><span class="sw-dot" style="background:var(--violet)"></span>城市</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title" id="cal-title">旅居日历</div>
+    <div class="cal-legend" id="cal-legend"></div>
+    <div class="cal-grid">
+      <div class="cal-wd"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+      <div><div class="cal-months" id="cal-months"></div><div class="cal-cells" id="cal-cells"></div></div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="sec-title">月度里程分布</div>
+      <div id="chart-monthly"></div>
+      <div class="mode-bar" id="mode-bar"></div>
+      <div class="mode-meta" id="mode-meta"></div>
+    </div>
+    <div class="card">
+      <div class="sec-title">停留城市 Top 9</div>
+      <div class="city-bars" id="chart-cities"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title" id="ext-title">年度之最</div>
+    <div class="ext-grid" id="ext-grid"></div>
+  </div>
+
+  <div class="card" id="hl-card">
+    <div class="sec-title">代表性跨城行程</div>
+    <div class="chap-grid" id="chap-grid"></div>
+  </div>
+
+  <div class="footer">
+    <span id="f-left">FOOTPRINT WRAPPED</span>
+    <span id="f-right"></span>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+const DATA = __REPORT_DATA__;
+const M = DATA.meta;
+
+document.getElementById("p-badge").textContent = `${M.year} ANNUAL FOOTPRINT`;
+document.getElementById("p-title").textContent = M.title || `${M.year} 年度足迹`;
+document.getElementById("p-dates").textContent = `${M.date_start} — ${M.date_end}`;
+document.getElementById("cal-title").textContent = `${M.total_days_in_year} 天旅居日历`;
+document.getElementById("ext-title").textContent = `${M.year} 年度之最`;
+document.getElementById("f-left").textContent = `FOOTPRINT WRAPPED · ${M.year}`;
+document.getElementById("f-right").textContent = `${DATA.extremes.south.val} — ${DATA.extremes.north.val} · ${DATA.extremes.west.val} — ${DATA.extremes.east.val}`;
+
+document.getElementById("kpi-row").innerHTML = `
+  <div class="kpi"><div class="kpi-lbl">全年总里程</div><div class="kpi-val" style="color:var(--cyan)">${Math.round(M.total_km).toLocaleString()} km</div><div class="kpi-sub">绕赤道 ${(M.total_km/40075).toFixed(2)} 圈</div></div>
+  <div class="kpi"><div class="kpi-lbl">足迹天数</div><div class="kpi-val" style="color:var(--emerald)">${M.active_days} / ${M.total_days_in_year}</div><div class="kpi-sub">${Math.round(M.active_days/M.total_days_in_year*100)}% 覆盖</div></div>
+  <div class="kpi"><div class="kpi-lbl">足迹版图</div><div class="kpi-val" style="color:var(--violet)">${M.countries_count} 国 · ${M.cities_count} 城</div><div class="kpi-sub">${M.provinces_count ? M.provinces_count + ' 省级行政区' : '多地区足迹'}</div></div>
+  <div class="kpi"><div class="kpi-lbl">南北跨度</div><div class="kpi-val" style="color:var(--amber)">${M.lat_span}°</div><div class="kpi-sub">${M.flights_count} 航班 · ${M.hsr_count} 高铁</div></div>
+`;
+
+const PALETTE = ["#38bdf8","#34d399","#fbbf24","#a78bfa","#fb7185","#2dd4bf","#60a5fa","#f97316","#ec4899"];
+const topCityColors = {};
+DATA.cities.slice(0, 9).forEach((c, i) => { topCityColors[c.name] = PALETTE[i % PALETTE.length]; });
+const cityColor = n => n === "无记录" ? "rgba(148,163,184,0.12)" : (topCityColors[n] || "#64748b");
+
+function buildArc(p1, p2, curvature = 0.16, steps = 40) {
+  const [lat1, lon1] = p1, [lat2, lon2] = p2;
+  const dLat = lat2 - lat1, dLon = lon2 - lon1, dist = Math.hypot(dLat, dLon) || 1;
+  const cLat = (lat1+lat2)/2 + (-dLon/dist)*dist*curvature, cLon = (lon1+lon2)/2 + (dLat/dist)*dist*curvature;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i/steps, u = 1-t;
+    pts.push([u*u*lat1 + 2*u*t*cLat + t*t*lat2, u*u*lon1 + 2*u*t*cLon + t*t*lon2]);
+  }
+  return pts;
+}
+
+const map = L.map("map", { zoomControl: false, attributionControl: false, preferCanvas: true, zoomSnap: 0.1 });
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 }).addTo(map);
+const [[sLat, wLon], [nLat, eLon]] = M.bounds;
+const latPad = Math.max(1.5, (nLat - sLat) * 0.08);
+const lonPad = Math.max(1.5, (eLon - wLon) * 0.12);
+map.fitBounds([[sLat - latPad, wLon - lonPad], [nLat + latPad, eLon + lonPad]], { padding: [26, 26] });
+
+const cr = L.canvas({ padding: 0.5 });
+for (const seg of DATA.tracks) L.polyline(seg.p, { renderer: cr, color: "#fbbf24", weight: 2.2, opacity: 0.88 }).addTo(map);
+for (const j of DATA.journeys) {
+  if (j.mode === "hsr") L.polyline(buildArc(j.from_coord, j.to_coord, 0.09, 28), { renderer: cr, color: "#34d399", weight: 2.5, opacity: 0.92, dashArray: j.has_gap ? "4 5" : null }).addTo(map);
+  if (j.mode === "flight") L.polyline(buildArc(j.from_coord, j.to_coord, 0.16, 40), { renderer: cr, color: "#38bdf8", weight: 2.5, opacity: 0.92, dashArray: "6 6" }).addTo(map);
+}
+for (const c of DATA.cities) {
+  const r = Math.max(4, Math.min(13, 3.5 + Math.sqrt(c.days) * 1.05));
+  L.circleMarker([c.lat, c.lon], { renderer: cr, radius: r, fillColor: cityColor(c.name), color: "#fff", weight: 1.5, fillOpacity: 0.88 }).addTo(map);
+}
+
+// Auto-place up to 10 non-overlapping city labels
+const placedPx = [];
+const midLon = (wLon + eLon) / 2;
+for (const c of DATA.cities) {
+  if (placedPx.length >= 10) break;
+  const pt = map.latLngToContainerPoint([c.lat, c.lon]);
+  if (placedPx.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 58)) continue;
+  placedPx.push(pt);
+  const ox = c.lon < midLon ? -78 : 14;
+  L.marker([c.lat, c.lon], {
+    icon: L.divIcon({
+      className: "",
+      html: `<div class="city-tag" style="transform:translate(${ox}px,-10px)">${c.name.replace("市","")}<span>${c.days}天</span></div>`,
+      iconSize: [0, 0]
+    })
+  }).addTo(map);
+}
+
+// Calendar
+const legItems = DATA.cities.slice(0, 9).map(c => [c.name.replace("市",""), cityColor(c.name)]);
+if (DATA.cities.length > 9) legItems.push(["其他", "#64748b"]);
+document.getElementById("cal-legend").innerHTML = legItems.map(([n, col]) =>
+  `<span class="leg-i"><span class="sw-dot" style="background:${col}"></span>${n}</span>`
+).join("");
+const firstWd = DATA.calendar[0].wd;
+let ch = "";
+for (let i = 0; i < firstWd; i++) ch += `<div style="width:15px;height:15px"></div>`;
+const mCol = {};
+DATA.calendar.forEach((d, i) => {
+  const col = Math.floor((firstWd + i) / 7);
+  if (mCol[d.m] === undefined) mCol[d.m] = col;
+  ch += `<div class="cal-cell" style="background:${cityColor(d.c)}"></div>`;
+});
+document.getElementById("cal-cells").innerHTML = ch;
+let mh = "";
+for (let c = 0; c < 53; c++) {
+  let l = ""; for (let m = 1; m <= 12; m++) if (mCol[m] === c) { l = m + "月"; break; }
+  mh += `<span style="white-space:nowrap">${l}</span>`;
+}
+document.getElementById("cal-months").innerHTML = mh;
+
+// Monthly chart
+(function() {
+  const W = 490, H = 210, pL = 32, pR = 8, pT = 18, pB = 24, pw = W-pL-pR, ph = H-pT-pB;
+  const maxV = Math.max(100, ...DATA.monthly.map(d => d.total)) * 1.15, bw = pw/12*0.60;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = maxV*i/3, y = pT + ph - (v/maxV)*ph;
+    svg += `<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3 3"/>`;
+    svg += `<text x="${pL-5}" y="${y+4}" text-anchor="end" fill="#64748b" font-size="10">${Math.round(v/1000)}k</text>`;
+  }
+  DATA.monthly.forEach((d, i) => {
+    const cx = pL + (i + 0.5)*(pw/12), x = cx - bw/2; let y = pT + ph;
+    [[d.ground,"#fbbf24"],[d.hsr,"#34d399"],[d.flight,"#38bdf8"]].forEach(([v, col]) => {
+      const h = (v/maxV)*ph; if (h > 0) { y -= h; svg += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="${col}"/>`; }
+    });
+    svg += `<text x="${cx}" y="${H-6}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${d.m}月</text>`;
+    if (d.total > maxV * 0.25) svg += `<text x="${cx}" y="${y-4}" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="600">${(d.total/1000).toFixed(1)}k</text>`;
+  });
+  document.getElementById("chart-monthly").innerHTML = svg + `</svg>`;
+  const tot = Math.max(1, M.flight_km + M.hsr_km + M.ground_km);
+  const pF = (M.flight_km/tot*100).toFixed(1), pH = (M.hsr_km/tot*100).toFixed(1), pG = (M.ground_km/tot*100).toFixed(1);
+  document.getElementById("mode-bar").innerHTML = `<div style="width:${pF}%;background:#38bdf8"></div><div style="width:${pH}%;background:#34d399"></div><div style="width:${pG}%;background:#fbbf24"></div>`;
+  document.getElementById("mode-meta").innerHTML = `<span><span class="sw-dot" style="background:#38bdf8;margin-right:4px"></span>航空 ${pF}%</span><span><span class="sw-dot" style="background:#34d399;margin-right:4px"></span>高铁 ${pH}%</span><span><span class="sw-dot" style="background:#fbbf24;margin-right:4px"></span>地面 ${pG}%</span>`;
+})();
+
+// Top 9 cities
+(function() {
+  const top = DATA.cities.slice(0, 9), maxD = Math.max(1, top[0]?.days || 1);
+  document.getElementById("chart-cities").innerHTML = top.map(c => `
+    <div class="c-row"><div class="c-name">${c.name}</div><div class="c-bg"><div class="c-fill" style="width:${Math.max(6,c.days/maxD*100)}%;background:${cityColor(c.name)}"></div></div><div class="c-stat"><strong style="color:#fff">${c.days}</strong> 天</div></div>
+  `).join("");
+})();
+
+// Extremes (6 cards)
+const extList = [
+  { icon: "🧭", ...DATA.extremes.north },
+  { icon: "🌴", ...DATA.extremes.south },
+  { icon: "🌅", ...DATA.extremes.east },
+  { icon: "⛰️", ...DATA.extremes.high_ground },
+  { icon: "✈️", ...DATA.extremes.high_flight },
+  { icon: "🚀", ...DATA.extremes.longest_day }
+];
+document.getElementById("ext-grid").innerHTML = extList.map(e => `
+  <div class="ext-item"><div class="ext-head"><span class="ext-lbl">${e.icon} ${e.label}</span><span class="ext-val">${e.val}</span></div><div class="ext-place">${e.place}</div><div class="ext-date">${e.date}</div></div>
+`).join("");
+
+// Top 6 Highlight Journeys
+const hls = DATA.poster_highlights || [];
+if (hls.length === 0) {
+  document.getElementById("hl-card").style.display = "none";
+} else {
+  const mColMap = { flight: "#38bdf8", hsr: "#34d399", road: "#fbbf24" };
+  const mIcon = { flight: "✈️", hsr: "🚄", road: "🚗" };
+  document.getElementById("chap-grid").innerHTML = hls.map(j => `
+    <div class="chap" style="border-top-color:${mColMap[j.mode]||'#38bdf8'}">
+      <div class="chap-top"><span class="chap-title">${mIcon[j.mode]||'📍'} ${j.from.replace('市','')} → ${j.to.replace('市','')}</span><span class="chap-time">${j.date.slice(5)}</span></div>
+      <div class="chap-route">${Math.round(j.dist_km).toLocaleString()} km · ${j.dur_h} 小时</div>
+    </div>
+  `).join("");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+*.gpx
+footprint_output/
+geocode_cache.json
+.poster_tmp.html
+__pycache__/
+*.pyc
+.DS_Store

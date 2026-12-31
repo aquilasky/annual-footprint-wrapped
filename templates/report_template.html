@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>年度足迹报告 · Footprint Wrapped</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<style>
+  :root {
+    --bg: #070b14;
+    --card: rgba(17, 24, 39, 0.78);
+    --card-border: rgba(148, 163, 184, 0.14);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --violet: #a78bfa;
+    --rose: #fb7185;
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: radial-gradient(1200px 600px at 15% -10%, rgba(56,189,248,0.12), transparent 60%),
+                radial-gradient(1000px 500px at 85% 5%, rgba(167,139,250,0.10), transparent 55%),
+                var(--bg);
+    color: var(--text); font-family: var(--font-sans); line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 1320px; margin: 0 auto; padding: 0 24px 64px; }
+  .hero { padding: 52px 0 32px; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.30);
+    color: var(--cyan); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; margin-bottom: 16px;
+  }
+  .hero-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+  .hero h1 {
+    font-size: clamp(32px, 5vw, 52px); font-weight: 800; letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #ffffff 0%, #bae6fd 55%, #a7f3d0 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 10px; line-height: 1.15;
+  }
+  .hero-sub { color: var(--muted); font-size: 15px; margin-bottom: 28px; }
+  .hero-sub strong { color: #e2e8f0; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 16px; padding: 18px; backdrop-filter: blur(12px);
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .kpi-val { font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: #fff; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .c-cyan { color: var(--cyan); } .c-emerald { color: var(--emerald); } .c-amber { color: var(--amber); } .c-violet { color: var(--violet); }
+
+  .section { margin-top: 42px; }
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  .section-title { font-size: 22px; font-weight: 700; }
+
+  .map-shell { background: var(--card); border: 1px solid var(--card-border); border-radius: 20px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+  .map-toolbar { padding: 14px 18px; background: rgba(15, 23, 42, 0.92); border-bottom: 1px solid var(--card-border); display: flex; flex-direction: column; gap: 10px; }
+  .toolbar-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .pill-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    appearance: none; border: 1px solid rgba(148,163,184,0.2);
+    background: rgba(30, 41, 59, 0.65); color: #cbd5e1;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .pill:hover { border-color: rgba(56,189,248,0.5); color: #fff; }
+  .pill.active { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan); color: #fff; }
+  .pill.toggle-ground.active { background: rgba(251, 191, 36, 0.2); border-color: var(--amber); color: #fef3c7; }
+  .pill.toggle-flight.active { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan); color: #e0f2fe; }
+  .pill.toggle-hsr.active { background: rgba(52, 211, 153, 0.2); border-color: var(--emerald); color: #d1fae5; }
+  .pill.toggle-heat.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #ffe4e6; }
+  .pill.toggle-city.active { background: rgba(167, 139, 250, 0.22); border-color: var(--violet); color: #ede9fe; }
+
+  #map { width: 100%; height: 68vh; min-height: 520px; background: #101622; }
+  .map-legend-bar {
+    padding: 10px 18px; background: rgba(15, 23, 42, 0.92); border-top: 1px solid var(--card-border);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted);
+  }
+  .legend-items { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch-line { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+  .swatch-dash { width: 18px; height: 0; border-top: 2px dashed var(--cyan); display: inline-block; }
+  .swatch-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  .leaflet-popup-content-wrapper { background: rgba(15, 23, 42, 0.95); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.25); border-radius: 12px; }
+  .leaflet-popup-tip { background: rgba(15, 23, 42, 0.95); }
+  .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #fff; }
+  .popup-meta { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 18px; padding: 22px; backdrop-filter: blur(12px); }
+  .card-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; color: #f8fafc; }
+
+  .cal-wrap { overflow-x: auto; padding-bottom: 6px; }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 12px; }
+  .cal-leg-item { display: inline-flex; align-items: center; gap: 6px; color: #cbd5e1; cursor: pointer; padding: 3px 8px; border-radius: 8px; background: rgba(30,41,59,0.5); border: 1px solid transparent; }
+  .cal-leg-item.active { border-color: rgba(255,255,255,0.35); color: #fff; }
+  .cal-grid-outer { display: flex; gap: 8px; align-items: flex-start; min-width: 820px; }
+  .cal-wd-col { display: grid; grid-template-rows: repeat(7, 15px); gap: 3px; padding-top: 20px; font-size: 10px; color: var(--muted); }
+  .cal-months-row { display: grid; grid-template-columns: repeat(53, 15px); gap: 3px; margin-bottom: 4px; font-size: 11px; color: var(--muted); height: 16px; }
+  .cal-cells { display: grid; grid-template-columns: repeat(53, 15px); grid-template-rows: repeat(7, 15px); grid-auto-flow: column; gap: 3px; }
+  .cal-cell { width: 15px; height: 15px; border-radius: 3px; cursor: pointer; transition: transform 0.12s ease, opacity 0.15s ease; }
+  .cal-cell:hover { transform: scale(1.35); z-index: 5; outline: 1.5px solid #fff; }
+  .cal-cell.dimmed { opacity: 0.18; }
+  .cal-tooltip {
+    position: fixed; pointer-events: none; z-index: 9999;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(148,163,184,0.3);
+    padding: 8px 12px; border-radius: 10px; font-size: 12px; color: #f8fafc;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55); display: none; white-space: nowrap;
+  }
+
+  .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  @media (max-width: 920px) { .charts-grid { grid-template-columns: 1fr; } }
+  .city-bars { display: flex; flex-direction: column; gap: 10px; }
+  .city-row { display: grid; grid-template-columns: 96px 1fr 72px; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; padding: 3px 6px; border-radius: 8px; }
+  .city-row:hover { background: rgba(56,189,248,0.09); }
+  .city-name { font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .city-bar-bg { height: 10px; background: rgba(148,163,184,0.12); border-radius: 999px; overflow: hidden; }
+  .city-bar-fill { height: 100%; border-radius: 999px; }
+  .city-stat { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+
+  .extremes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+  .ext-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .ext-top { display: flex; align-items: center; justify-content: space-between; }
+  .ext-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .ext-val { font-size: 20px; font-weight: 800; font-family: var(--font-mono); color: var(--cyan); }
+  .ext-place { font-size: 15px; font-weight: 700; color: #fff; }
+  .ext-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .locate-btn { background: rgba(56,189,248,0.14); color: var(--cyan); border: 1px solid rgba(56,189,248,0.3); padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer; }
+
+  .journey-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 12px; max-height: 520px; overflow-y: auto; }
+  .journey-card { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--card-border); border-radius: 14px; padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .journey-card:hover { border-color: rgba(56,189,248,0.45); }
+  .j-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .j-route { font-size: 15px; font-weight: 700; color: #f8fafc; }
+  .j-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .b-flight { background: rgba(56,189,248,0.18); color: var(--cyan); border: 1px solid rgba(56,189,248,0.35); }
+  .b-hsr { background: rgba(52,211,153,0.18); color: var(--emerald); border: 1px solid rgba(52,211,153,0.35); }
+  .b-road { background: rgba(251,191,36,0.15); color: var(--amber); border: 1px solid rgba(251,191,36,0.3); }
+  .b-gap { background: rgba(251,113,133,0.15); color: var(--rose); border: 1px solid rgba(251,113,133,0.3); font-size: 10px; padding: 1px 6px; border-radius: 6px; }
+  .j-meta { font-size: 12px; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="cal-tooltip" id="tooltip"></div>
+<div class="container">
+  <header class="hero">
+    <div class="hero-badge"><span class="dot"></span> <span id="hero-badge-txt">ANNUAL FOOTPRINT WRAPPED</span></div>
+    <h1 id="hero-title">年度足迹报告</h1>
+    <p class="hero-sub" id="hero-sub"></p>
+    <div class="kpi-grid" id="kpi-grid"></div>
+  </header>
+
+  <section class="section" id="map-section">
+    <div class="section-head"><div class="section-title">🗺️ 全年交互式足迹地图</div></div>
+    <div class="map-shell">
+      <div class="map-toolbar">
+        <div class="toolbar-row">
+          <div class="pill-group" id="month-pills"></div>
+          <div class="pill-group" id="basemap-pills">
+            <button class="pill active" data-base="dark">暗夜极简</button>
+            <button class="pill" data-base="light">浅色地图</button>
+            <button class="pill" data-base="amap">高德街道 (自动纠偏)</button>
+            <button class="pill" data-base="sat">卫星影像</button>
+          </div>
+        </div>
+        <div class="toolbar-row">
+          <div class="pill-group" id="layer-pills">
+            <button class="pill toggle-ground active" data-layer="ground">● 地面轨迹</button>
+            <button class="pill toggle-flight active" data-layer="flight">✈ 航空航线</button>
+            <button class="pill toggle-hsr active" data-layer="hsr">🚄 高铁/跨城</button>
+            <button class="pill toggle-city active" data-layer="city">📍 城市气泡</button>
+            <button class="pill toggle-heat" data-layer="heat">🔥 热力图</button>
+          </div>
+          <div class="pill-group" id="camera-pills"></div>
+        </div>
+      </div>
+      <div id="map"></div>
+      <div class="map-legend-bar">
+        <div class="legend-items">
+          <span class="legend-item"><span class="swatch-line" style="background:var(--amber)"></span> 地面轨迹</span>
+          <span class="legend-item"><span class="swatch-dash"></span> 航空航线</span>
+          <span class="legend-item"><span class="swatch-dash" style="border-color:var(--emerald)"></span> 高铁/列车</span>
+          <span class="legend-item"><span class="swatch-dot" style="background:var(--violet)"></span> 到访城市</span>
+        </div>
+        <div id="map-status"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><div class="section-title">📅 全年旅居日历</div></div>
+    <div class="card">
+      <div class="cal-legend" id="cal-legend"></div>
+      <div class="cal-wrap">
+        <div class="cal-grid-outer">
+          <div class="cal-wd-col"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+          <div><div class="cal-months-row" id="cal-months"></div><div class="cal-cells" id="cal-cells"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><div class="section-title">📊 多维出行画像</div></div>
+    <div class="charts-grid">
+      <div class="card"><div class="card-title">月度里程分布（km）</div><div id="chart-monthly"></div></div>
+      <div class="card"><div class="card-title">常驻 & 到访城市 Top 12</div><div class="city-bars" id="chart-cities"></div></div>
+      <div class="card"><div class="card-title">24 小时出行活跃节奏</div><div id="chart-hourly"></div></div>
+      <div class="card"><div class="card-title">交通方式里程占比</div><div id="chart-donut"></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><div class="section-title">🏆 年度之最</div></div>
+    <div class="extremes-grid" id="extremes-grid"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div class="section-title">🧭 跨城迁徙时间线</div>
+      <div class="pill-group" id="journey-filters">
+        <button class="pill active" data-jf="all">全部</button>
+        <button class="pill" data-jf="flight">✈️ 航班</button>
+        <button class="pill" data-jf="hsr">🚄 高铁</button>
+        <button class="pill" data-jf="road">🚗 自驾/公路</button>
+      </div>
+    </div>
+    <div class="journey-list" id="journey-list"></div>
+  </section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin=""></script>
+<script>
+const DATA = __REPORT_DATA__;
+const M = DATA.meta;
+document.title = `${M.title || M.year + ' 年度足迹报告'} · Footprint Wrapped`;
+document.getElementById("hero-badge-txt").textContent = `${M.year} ANNUAL FOOTPRINT · ${M.date_start} — ${M.date_end}`;
+document.getElementById("hero-title").textContent = M.title || `${M.year} 年度足迹报告`;
+document.getElementById("hero-sub").innerHTML =
+  `全年记录 <strong>${M.active_days} / ${M.total_days_in_year} 天</strong> · 跨越 <strong>${M.countries_count} 个国家、${M.cities_count} 座城市</strong> · 累计行程 <strong>${Math.round(M.total_km).toLocaleString()} km</strong>（绕赤道 <strong>${(M.total_km/40075).toFixed(2)}</strong> 圈）`;
+
+// WGS-84 -> GCJ-02 (China mainland only)
+const PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
+function outOfChina(lat, lon) {
+  if (lon < 72.004 || lon > 137.8347 || lat < 18.0 || lat > 55.8271) return true;
+  if (lon > 125.0 && lat < 30.0) return true;
+  return false;
+}
+function tLat(x, y) {
+  let r = -100 + 2*x + 3*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI))*2/3 + (20*Math.sin(y*PI) + 40*Math.sin(y/3*PI))*2/3 + (160*Math.sin(y/12*PI) + 320*Math.sin(y*PI/30))*2/3;
+  return r;
+}
+function tLon(x, y) {
+  let r = 300 + x + 2*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+  r += (20*Math.sin(6*x*PI) + 20*Math.sin(2*x*PI))*2/3 + (20*Math.sin(x*PI) + 40*Math.sin(x/3*PI))*2/3 + (150*Math.sin(x/12*PI) + 300*Math.sin(x/30*PI))*2/3;
+  return r;
+}
+function wgs2gcj(lat, lon) {
+  if (outOfChina(lat, lon)) return [lat, lon];
+  let dLat = tLat(lon - 105, lat - 35), dLon = tLon(lon - 105, lat - 35);
+  const radLat = lat / 180 * PI;
+  let magic = 1 - EE * Math.sin(radLat) ** 2;
+  const sm = Math.sqrt(magic);
+  dLat = (dLat * 180) / ((A * (1 - EE)) / (magic * sm) * PI);
+  dLon = (dLon * 180) / (A / sm * Math.cos(radLat) * PI);
+  return [lat + dLat, lon + dLon];
+}
+let useGCJ = false;
+const proj = (lat, lon) => useGCJ ? wgs2gcj(lat, lon) : [lat, lon];
+
+function buildArc(p1, p2, curvature = 0.16, steps = 36) {
+  const [lat1, lon1] = proj(p1[0], p1[1]), [lat2, lon2] = proj(p2[0], p2[1]);
+  const dLat = lat2 - lat1, dLon = lon2 - lon1, dist = Math.hypot(dLat, dLon) || 1;
+  const cLat = (lat1 + lat2)/2 + (-dLon/dist)*dist*curvature, cLon = (lon1 + lon2)/2 + (dLat/dist)*dist*curvature;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i/steps, u = 1-t;
+    pts.push([u*u*lat1 + 2*u*t*cLat + t*t*lat2, u*u*lon1 + 2*u*t*cLon + t*t*lon2]);
+  }
+  return pts;
+}
+
+// KPIs
+const kpis = [
+  { label: "全年总里程", val: Math.round(M.total_km).toLocaleString() + " km", sub: `绕赤道 ${(M.total_km/40075).toFixed(2)} 圈`, cls: "c-cyan" },
+  { label: "记录天数", val: `${M.active_days} / ${M.total_days_in_year}`, sub: `${(M.cleaned_points/10000).toFixed(1)} 万轨迹点`, cls: "c-emerald" },
+  { label: "足迹版图", val: `${M.countries_count} 国 · ${M.cities_count} 城`, sub: M.provinces_count ? `国内 ${M.provinces_count} 省级行政区` : "多地区足迹", cls: "c-violet" },
+  { label: "航空飞行", val: `${M.flights_count} 段`, sub: `${Math.round(M.flight_km).toLocaleString()} km`, cls: "c-cyan" },
+  { label: "高铁 / 列车", val: `${M.hsr_count} 段`, sub: `${Math.round(M.hsr_km).toLocaleString()} km`, cls: "c-emerald" },
+  { label: "地面实测", val: `${Math.round(M.ground_km).toLocaleString()} km`, sub: `南北跨度 ${M.lat_span}°`, cls: "c-amber" }
+];
+document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
+  <div class="kpi-card"><div class="kpi-label">${k.label}</div><div class="kpi-val ${k.cls}">${k.val}</div><div class="kpi-sub">${k.sub}</div></div>
+`).join("");
+
+// Dynamic palette for Top 9 cities
+const PALETTE = ["#38bdf8","#34d399","#fbbf24","#a78bfa","#fb7185","#2dd4bf","#60a5fa","#f97316","#ec4899"];
+const topCityColors = {};
+DATA.cities.slice(0, 9).forEach((c, i) => { topCityColors[c.name] = PALETTE[i % PALETTE.length]; });
+function cityColor(name) {
+  if (name === "无记录") return "rgba(148,163,184,0.12)";
+  return topCityColors[name] || "#64748b";
+}
+
+// Map
+const map = L.map("map", { preferCanvas: true, worldCopyJump: true });
+const basemaps = {
+  dark: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: '&copy; Esri', maxZoom: 16 }),
+  light: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: '&copy; Esri', maxZoom: 16 }),
+  amap: L.tileLayer("https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}", { attribution: '&copy; 高德地图', subdomains: '1234', maxZoom: 18 }),
+  sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: '&copy; Esri', maxZoom: 18 })
+};
+let activeBasemap = basemaps.dark.addTo(map);
+map.fitBounds(M.bounds, { padding: [36, 36] });
+
+const cr = L.canvas({ padding: 0.5 });
+const layers = { ground: L.layerGroup().addTo(map), flight: L.layerGroup().addTo(map), hsr: L.layerGroup().addTo(map), city: L.layerGroup().addTo(map), heat: null, pin: L.layerGroup().addTo(map) };
+const vis = { ground: true, flight: true, hsr: true, city: true, heat: false };
+let activeMonth = 0;
+
+function renderMap() {
+  layers.ground.clearLayers(); layers.flight.clearLayers(); layers.hsr.clearLayers(); layers.city.clearLayers();
+  if (layers.heat) { map.removeLayer(layers.heat); layers.heat = null; }
+  let shownPts = 0;
+  if (vis.ground) {
+    for (const seg of DATA.tracks) {
+      if (activeMonth !== 0 && seg.m !== activeMonth) continue;
+      const ll = seg.p.map(pt => proj(pt[0], pt[1]));
+      shownPts += ll.length;
+      L.polyline(ll, { renderer: cr, color: "#fbbf24", weight: 2.2, opacity: 0.8 }).addTo(layers.ground);
+    }
+  }
+  if (vis.flight) {
+    for (const j of DATA.journeys) {
+      if (j.mode !== "flight" || (activeMonth !== 0 && j.month !== activeMonth)) continue;
+      L.polyline(buildArc(j.from_coord, j.to_coord, 0.16, 40), { renderer: cr, color: "#38bdf8", weight: 2.4, opacity: 0.88, dashArray: "6 6" })
+        .bindPopup(`<div class="popup-title">✈️ ${j.from} → ${j.to}</div><div class="popup-meta">${j.t0} · ${Math.round(j.dist_km).toLocaleString()} km (${j.dur_h}h)</div>`).addTo(layers.flight);
+    }
+  }
+  if (vis.hsr) {
+    for (const j of DATA.journeys) {
+      if (j.mode !== "hsr" || (activeMonth !== 0 && j.month !== activeMonth)) continue;
+      L.polyline(buildArc(j.from_coord, j.to_coord, 0.10, 28), { renderer: cr, color: "#34d399", weight: 2.5, opacity: 0.88, dashArray: j.has_gap ? "4 5" : null })
+        .bindPopup(`<div class="popup-title">🚄 ${j.from} → ${j.to}</div><div class="popup-meta">${j.t0} · ${Math.round(j.dist_km).toLocaleString()} km (${j.dur_h}h)</div>`).addTo(layers.hsr);
+    }
+  }
+  if (vis.city) {
+    for (const c of DATA.cities) {
+      const [lat, lon] = proj(c.lat, c.lon);
+      const r = Math.max(5, Math.min(20, 4 + Math.sqrt(c.days) * 1.45));
+      L.circleMarker([lat, lon], { renderer: cr, radius: r, fillColor: cityColor(c.name), color: "#fff", weight: 1.5, fillOpacity: 0.78 })
+        .bindPopup(`<div class="popup-title">📍 ${c.name}</div><div class="popup-meta">停留 ${c.days} 天（约 ${Math.round(c.hours)} 小时）· ${c.first_date} ~ ${c.last_date}</div>`).addTo(layers.city);
+    }
+  }
+  if (vis.heat && typeof L.heatLayer === "function" && DATA.heat.length) {
+    layers.heat = L.heatLayer(DATA.heat.map(pt => [...proj(pt[0], pt[1]), pt[2]]), { radius: 16, blur: 14, maxZoom: 12 }).addTo(map);
+  }
+  document.getElementById("map-status").textContent = `${activeMonth === 0 ? "全年" : activeMonth + "月"} · ${shownPts.toLocaleString()} 点` + (useGCJ ? " · GCJ-02 已纠偏" : "");
+}
+
+// Dynamic Camera Quick-Jump Buttons
+const camEl = document.getElementById("camera-pills");
+camEl.innerHTML = `<button class="pill" data-cam="all">🌏 全景</button>` +
+  DATA.cities.slice(0, 8).map((c, i) => `<button class="pill" data-cam="${i}">${c.name}</button>`).join("");
+camEl.addEventListener("click", e => {
+  const b = e.target.closest("button[data-cam]");
+  if (!b) return;
+  if (b.dataset.cam === "all") { map.fitBounds(M.bounds, { padding: [36, 36] }); return; }
+  const c = DATA.cities[Number(b.dataset.cam)];
+  map.flyTo(proj(c.lat, c.lon), 11, { duration: 1.0 });
+});
+
+const mpEl = document.getElementById("month-pills");
+mpEl.innerHTML = ["全年","1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"]
+  .map((l, i) => `<button class="pill ${i===0?'active':''}" data-m="${i}">${l}</button>`).join("");
+mpEl.addEventListener("click", e => {
+  const b = e.target.closest("button[data-m]"); if (!b) return;
+  activeMonth = Number(b.dataset.m);
+  mpEl.querySelectorAll(".pill").forEach(x => x.classList.toggle("active", x === b));
+  renderMap();
+});
+document.getElementById("layer-pills").addEventListener("click", e => {
+  const b = e.target.closest("button[data-layer]"); if (!b) return;
+  vis[b.dataset.layer] = !vis[b.dataset.layer];
+  b.classList.toggle("active", vis[b.dataset.layer]);
+  renderMap();
+});
+document.getElementById("basemap-pills").addEventListener("click", e => {
+  const b = e.target.closest("button[data-base]"); if (!b) return;
+  map.removeLayer(activeBasemap); activeBasemap = basemaps[b.dataset.base].addTo(map);
+  useGCJ = (b.dataset.base === "amap");
+  document.querySelectorAll("#basemap-pills .pill").forEach(x => x.classList.toggle("active", x === b));
+  renderMap();
+});
+function flyToPoint(lat, lon, z, title, sub) {
+  document.getElementById("map-section").scrollIntoView({ behavior: "smooth" });
+  const p = proj(lat, lon);
+  layers.pin.clearLayers();
+  const mk = L.circleMarker(p, { radius: 9, fillColor: "#fb7185", color: "#fff", weight: 2.5, fillOpacity: 0.95 })
+    .bindPopup(`<div class="popup-title">${title}</div><div class="popup-meta">${sub}</div>`).addTo(layers.pin);
+  map.flyTo(p, z, { duration: 1.0 });
+  setTimeout(() => mk.openPopup(), 650);
+}
+renderMap();
+
+// Calendar
+let activeCalCity = null;
+const calLegendEl = document.getElementById("cal-legend");
+const legItems = DATA.cities.slice(0, 9).map(c => [c.name, cityColor(c.name)]);
+if (DATA.cities.length > 9) legItems.push(["其他", "#64748b"]);
+calLegendEl.innerHTML = legItems.map(([n, col]) =>
+  `<span class="cal-leg-item" data-c="${n}"><span class="swatch-dot" style="background:${col}"></span>${n}</span>`
+).join("");
+
+const calCellsEl = document.getElementById("cal-cells");
+const firstWd = DATA.calendar[0].wd;
+let ch = "";
+for (let i = 0; i < firstWd; i++) ch += `<div style="width:15px;height:15px"></div>`;
+const mCol = {};
+DATA.calendar.forEach((d, i) => {
+  const col = Math.floor((firstWd + i) / 7);
+  if (mCol[d.m] === undefined) mCol[d.m] = col;
+  const grp = topCityColors[d.c] ? d.c : (d.c === "无记录" ? "无记录" : "其他");
+  ch += `<div class="cal-cell" style="background:${cityColor(d.c)}" data-i="${i}" data-g="${grp}"></div>`;
+});
+calCellsEl.innerHTML = ch;
+let mh = "";
+for (let c = 0; c < 53; c++) {
+  let l = ""; for (let m = 1; m <= 12; m++) if (mCol[m] === c) { l = m + "月"; break; }
+  mh += `<span style="white-space:nowrap">${l}</span>`;
+}
+document.getElementById("cal-months").innerHTML = mh;
+
+const tip = document.getElementById("tooltip");
+calCellsEl.addEventListener("mousemove", e => {
+  const cell = e.target.closest(".cal-cell"); if (!cell) { tip.style.display = "none"; return; }
+  const d = DATA.calendar[Number(cell.dataset.i)];
+  tip.innerHTML = `<strong>${d.d}</strong> · ${d.c}<br/><span style="color:#94a3b8">${d.km.toLocaleString()} km · ${d.pts} 点</span>`;
+  tip.style.display = "block"; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY - 46) + "px";
+});
+calCellsEl.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+calLegendEl.addEventListener("click", e => {
+  const it = e.target.closest(".cal-leg-item"); if (!it) return;
+  activeCalCity = (activeCalCity === it.dataset.c) ? null : it.dataset.c;
+  calLegendEl.querySelectorAll(".cal-leg-item").forEach(x => x.classList.toggle("active", x.dataset.c === activeCalCity));
+  calCellsEl.querySelectorAll(".cal-cell").forEach(x => x.classList.toggle("dimmed", activeCalCity !== null && x.dataset.g !== activeCalCity));
+});
+
+// Charts
+(function() {
+  const W = 560, H = 240, pL = 42, pR = 14, pT = 18, pB = 30, pw = W-pL-pR, ph = H-pT-pB;
+  const maxV = Math.max(100, ...DATA.monthly.map(d => d.total)) * 1.12, bw = pw/12*0.62;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+  for (let i = 0; i <= 4; i++) {
+    const v = maxV*i/4, y = pT + ph - (v/maxV)*ph;
+    svg += `<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3 3"/>`;
+    svg += `<text x="${pL-6}" y="${y+4}" text-anchor="end" fill="#64748b" font-size="10">${Math.round(v/1000)}k</text>`;
+  }
+  DATA.monthly.forEach((d, i) => {
+    const cx = pL + (i + 0.5)*(pw/12), x = cx - bw/2; let y = pT + ph;
+    [[d.ground,"#fbbf24"],[d.hsr,"#34d399"],[d.flight,"#38bdf8"]].forEach(([v, col]) => {
+      const h = (v/maxV)*ph; if (h > 0) { y -= h; svg += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="${col}"/>`; }
+    });
+    svg += `<text x="${cx}" y="${H-10}" text-anchor="middle" fill="#94a3b8" font-size="11">${d.m}月</text>`;
+  });
+  document.getElementById("chart-monthly").innerHTML = svg + `</svg>`;
+})();
+
+(function() {
+  const top = DATA.cities.slice(0, 12), maxD = Math.max(1, top[0]?.days || 1);
+  document.getElementById("chart-cities").innerHTML = top.map(c => `
+    <div class="city-row" onclick="flyToPoint(${c.lat},${c.lon},10,'📍 ${c.name}','停留 ${c.days} 天')">
+      <div class="city-name">${c.name}</div>
+      <div class="city-bar-bg"><div class="city-bar-fill" style="width:${Math.max(4,c.days/maxD*100)}%;background:${cityColor(c.name)}"></div></div>
+      <div class="city-stat"><strong style="color:#fff">${c.days}</strong> 天</div>
+    </div>`).join("");
+})();
+
+(function() {
+  const W = 560, H = 210, pL = 30, pR = 12, pT = 16, pB = 28, pw = W-pL-pR, ph = H-pT-pB;
+  const maxP = Math.max(1, ...DATA.hourly.map(d => d.pts)) * 1.12, bw = pw/24*0.72;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">`;
+  DATA.hourly.forEach((d, i) => {
+    const cx = pL + (i + 0.5)*(pw/24), h = (d.pts/maxP)*ph, y = pT + ph - h;
+    svg += `<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${(d.h<6||d.h>=22)?'#a78bfa':'#38bdf8'}"/>`;
+    if (d.h % 3 === 0) svg += `<text x="${cx}" y="${H-8}" text-anchor="middle" fill="#94a3b8" font-size="10.5">${String(d.h).padStart(2,'0')}h</text>`;
+  });
+  document.getElementById("chart-hourly").innerHTML = svg + `</svg>`;
+})();
+
+(function() {
+  const segs = [{n:"航空",v:M.flight_km,c:"#38bdf8"},{n:"地面",v:M.ground_km,c:"#fbbf24"},{n:"高铁",v:M.hsr_km,c:"#34d399"}];
+  const tot = Math.max(1, segs.reduce((s,x)=>s+x.v, 0)), R = 72, C = 2*Math.PI*R;
+  let off = 0, cir = "";
+  segs.forEach(s => { const l = (s.v/tot)*C; cir += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${s.c}" stroke-width="22" stroke-dasharray="${l} ${C-l}" stroke-dashoffset="${-off}" transform="rotate(-90 100 100)"/>`; off += l; });
+  document.getElementById("chart-donut").innerHTML = `
+    <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;justify-content:center">
+      <svg width="200" height="200" viewBox="0 0 200 200">${cir}<text x="100" y="96" text-anchor="middle" fill="#fff" font-size="19" font-weight="800">${(tot/10000).toFixed(2)}万</text><text x="100" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">总公里</text></svg>
+      <div style="flex:1;min-width:190px">${segs.map(s=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.1);font-size:13px"><span><span class="swatch-dot" style="background:${s.c};margin-right:6px"></span>${s.n}</span><strong>${Math.round(s.v).toLocaleString()} km (${(s.v/tot*100).toFixed(1)}%)</strong></div>`).join("")}</div>
+    </div>`;
+})();
+
+// Extremes
+const extIcons = { north:"🧭", south:"🌴", east:"🌅", west:"🌇", high_ground:"⛰️", high_flight:"✈️", longest_day:"🚀" };
+document.getElementById("extremes-grid").innerHTML = ["north","south","east","west","high_ground","high_flight","longest_day"].map(k => {
+  const e = DATA.extremes[k];
+  return `<div class="ext-card"><div class="ext-top"><span class="ext-label">${extIcons[k]} ${e.label}</span><span class="ext-val">${e.val}</span></div><div class="ext-place">${e.place}</div><div class="ext-foot"><span>${e.date}</span>${e.lat!==undefined?`<button class="locate-btn" onclick="flyToPoint(${e.lat},${e.lon},11,'${extIcons[k]} ${e.label}','${e.place}')">定位 →</button>`:""}</div></div>`;
+}).join("");
+
+// Journeys
+const miMap = { flight:{l:"✈️ 航班",c:"b-flight"}, hsr:{l:"🚄 高铁",c:"b-hsr"}, road:{l:"🚗 公路",c:"b-road"} };
+let jf = "all";
+function renderJ() {
+  document.getElementById("journey-list").innerHTML = DATA.journeys.filter(j => jf === "all" || j.mode === jf).map(j => {
+    const mi = miMap[j.mode] || miMap.road;
+    return `<div class="journey-card" onclick="flyToPoint(${(j.from_coord[0]+j.to_coord[0])/2},${(j.from_coord[1]+j.to_coord[1])/2},6,'${mi.l} ${j.from}→${j.to}','${j.t0} · ${Math.round(j.dist_km)}km')"><div class="j-head"><div class="j-route">${j.from} → ${j.to}</div><span class="j-badge ${mi.c}">${mi.l}</span></div><div class="j-meta"><span>🗓 ${j.t0}</span><span>📏 ${Math.round(j.dist_km).toLocaleString()} km</span><span>⏱ ${j.dur_h}h</span></div></div>`;
+  }).join("");
+}
+document.getElementById("journey-filters").addEventListener("click", e => {
+  const b = e.target.closest("button[data-jf]"); if (!b) return;
+  jf = b.dataset.jf;
+  document.querySelectorAll("#journey-filters .pill").forEach(x => x.classList.toggle("active", x === b));
+  renderJ();
+});
+renderJ();
+</script>
+</body>
+</html>
